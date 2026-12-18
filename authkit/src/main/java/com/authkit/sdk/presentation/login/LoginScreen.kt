@@ -34,17 +34,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.authkit.sdk.R
+import com.authkit.sdk.api.model.IdentifierChannel
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.LoginRequestState
+import com.authkit.sdk.api.model.SelectedChannel
+import com.authkit.sdk.api.model.SocialProvider
 import com.authkit.sdk.config.ButtonEnablementMode
 import com.authkit.sdk.config.LoginConfig
 import com.authkit.sdk.domain.validation.LoginValidationConfig
+import com.authkit.sdk.domain.validation.ValidationRule
 import com.authkit.sdk.internal.utils.AuthTestTags
 import com.authkit.sdk.presentation.components.AuthActionText
 import com.authkit.sdk.presentation.components.AuthButton
+import com.authkit.sdk.presentation.components.AuthChannelSwitcher
 import com.authkit.sdk.presentation.components.AuthErrorMessage
 import com.authkit.sdk.presentation.components.AuthHeader
 import com.authkit.sdk.presentation.components.AuthPasswordField
+import com.authkit.sdk.presentation.components.AuthPhoneField
+import com.authkit.sdk.presentation.components.AuthSocialSection
 import com.authkit.sdk.presentation.components.AuthTextField
 import com.authkit.sdk.theme.AuthThemeProvider
 import com.authkit.sdk.theme.LocalAuthTheme
@@ -59,6 +66,7 @@ internal fun LoginScreenContent(
     onLogin: (LoginCredentials) -> Unit,
     onForgotPassword: (() -> Unit)?,
     onSignUp: (() -> Unit)?,
+    onSocialLogin: ((SocialProvider) -> Unit)? = null,
     onIdentifierChange: ((String) -> Unit)?,
     onPasswordChange: ((String) -> Unit)?,
     headerContent: (@Composable () -> Unit)?,
@@ -75,17 +83,39 @@ internal fun LoginScreenContent(
         var savedPasswordVisible by rememberSaveable {
             mutableStateOf(config.passwordField.initiallyVisible)
         }
+        var selectedChannel by rememberSaveable {
+            mutableStateOf(
+                if (config.channel == IdentifierChannel.Phone) SelectedChannel.Phone else SelectedChannel.Email
+            )
+        }
+        var selectedCountryIso by rememberSaveable { mutableStateOf(config.defaultCountryCode.isoCode) }
+        val selectedCountry = remember(selectedCountryIso, config.countryCodes) {
+            config.countryCodes.firstOrNull { it.isoCode == selectedCountryIso } ?: config.defaultCountryCode
+        }
+
+        val effectiveValidation = remember(validation, selectedChannel, config.channel) {
+            if (config.channel != IdentifierChannel.Email && selectedChannel == SelectedChannel.Phone) {
+                validation.copy(
+                    identifierRules = listOf(
+                        ValidationRule.Required("Phone number is required"),
+                        ValidationRule.PhoneNumber("Enter a valid phone number")
+                    )
+                )
+            } else {
+                validation
+            }
+        }
 
         val stateHolder = remember {
             LoginFormStateHolder(
                 initialIdentifier = savedIdentifier,
                 initialPasswordVisible = savedPasswordVisible,
-                validationConfig = validation
+                validationConfig = effectiveValidation
             )
         }
 
-        LaunchedEffect(validation) {
-            stateHolder.updateValidationConfig(validation)
+        LaunchedEffect(effectiveValidation) {
+            stateHolder.updateValidationConfig(effectiveValidation)
         }
 
         val formState = stateHolder.state
@@ -100,7 +130,12 @@ internal fun LoginScreenContent(
                 if (credentials != null) {
                     keyboardController?.hide()
                     focusManager.clearFocus()
-                    onLogin(credentials)
+                    val finalCredentials = if (selectedChannel == SelectedChannel.Phone) {
+                        credentials.copy(identifier = "${selectedCountry.dialCode}${credentials.identifier}")
+                    } else {
+                        credentials
+                    }
+                    onLogin(finalCredentials)
                 } else {
                     when {
                         stateHolder.state.identifierError != null -> identifierFocusRequester.requestFocus()
@@ -170,31 +205,71 @@ internal fun LoginScreenContent(
 
                     Spacer(modifier = Modifier.height(brandingSpacing))
 
-                    AuthTextField(
-                        value = formState.identifier,
-                        onValueChange = { newValue ->
-                            savedIdentifier = newValue
-                            stateHolder.onEvent(LoginEvent.IdentifierChanged(newValue))
-                            onIdentifierChange?.invoke(newValue)
-                        },
-                        config = config.identifierField.copy(
-                            enabled = config.identifierField.enabled && !requestState.isLoading
-                        ),
-                        modifier = Modifier.focusRequester(identifierFocusRequester),
-                        errorMessage = resolvedIdentifierError,
-                        imeAction = ImeAction.Next,
-                        keyboardActions = KeyboardActions(
-                            onNext = { passwordFocusRequester.requestFocus() }
-                        ),
-                        onFocusChanged = { isFocused ->
-                            stateHolder.onEvent(LoginEvent.IdentifierFocusChanged(isFocused))
-                        },
-                        onClearClick = {
-                            savedIdentifier = ""
-                            stateHolder.onEvent(LoginEvent.ClearIdentifier)
-                            onIdentifierChange?.invoke("")
-                        }
-                    )
+                    if (config.channel == IdentifierChannel.EmailOrPhone) {
+                        AuthChannelSwitcher(
+                            selectedChannel = selectedChannel,
+                            onChannelSelected = { channel ->
+                                selectedChannel = channel
+                                savedIdentifier = ""
+                                stateHolder.onEvent(LoginEvent.ClearIdentifier)
+                                onIdentifierChange?.invoke("")
+                            },
+                            enabled = !requestState.isLoading
+                        )
+                        Spacer(modifier = Modifier.height(fieldSpacing))
+                    }
+
+                    if (selectedChannel == SelectedChannel.Phone) {
+                        AuthPhoneField(
+                            phoneNumber = formState.identifier,
+                            onPhoneNumberChange = { newValue ->
+                                savedIdentifier = newValue
+                                stateHolder.onEvent(LoginEvent.IdentifierChanged(newValue))
+                                onIdentifierChange?.invoke(newValue)
+                            },
+                            selectedCountry = selectedCountry,
+                            onCountrySelected = { selectedCountryIso = it.isoCode },
+                            config = config.identifierField.copy(
+                                enabled = config.identifierField.enabled && !requestState.isLoading
+                            ),
+                            countryCodes = config.countryCodes,
+                            modifier = Modifier.focusRequester(identifierFocusRequester),
+                            errorMessage = resolvedIdentifierError,
+                            imeAction = ImeAction.Next,
+                            keyboardActions = KeyboardActions(
+                                onNext = { passwordFocusRequester.requestFocus() }
+                            ),
+                            onFocusChanged = { isFocused ->
+                                stateHolder.onEvent(LoginEvent.IdentifierFocusChanged(isFocused))
+                            }
+                        )
+                    } else {
+                        AuthTextField(
+                            value = formState.identifier,
+                            onValueChange = { newValue ->
+                                savedIdentifier = newValue
+                                stateHolder.onEvent(LoginEvent.IdentifierChanged(newValue))
+                                onIdentifierChange?.invoke(newValue)
+                            },
+                            config = config.identifierField.copy(
+                                enabled = config.identifierField.enabled && !requestState.isLoading
+                            ),
+                            modifier = Modifier.focusRequester(identifierFocusRequester),
+                            errorMessage = resolvedIdentifierError,
+                            imeAction = ImeAction.Next,
+                            keyboardActions = KeyboardActions(
+                                onNext = { passwordFocusRequester.requestFocus() }
+                            ),
+                            onFocusChanged = { isFocused ->
+                                stateHolder.onEvent(LoginEvent.IdentifierFocusChanged(isFocused))
+                            },
+                            onClearClick = {
+                                savedIdentifier = ""
+                                stateHolder.onEvent(LoginEvent.ClearIdentifier)
+                                onIdentifierChange?.invoke("")
+                            }
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(fieldSpacing))
 
@@ -255,6 +330,15 @@ internal fun LoginScreenContent(
                         enabled = isButtonEnabled,
                         isLoading = requestState.isLoading
                     )
+
+                    if (config.social.visible && onSocialLogin != null) {
+                        Spacer(modifier = Modifier.height(verticalSpacing))
+                        AuthSocialSection(
+                            config = config.social,
+                            onSocialClick = onSocialLogin,
+                            enabled = !requestState.isLoading
+                        )
+                    }
 
                     if (config.signUpAction.visible && onSignUp != null) {
                         Spacer(modifier = Modifier.height(verticalSpacing))
