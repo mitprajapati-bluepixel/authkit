@@ -1,15 +1,22 @@
 package com.authkit.sdk.api
 
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.authkit.sdk.api.model.AuthFlowCallbacks
+import com.authkit.sdk.api.model.AuthKitConfig
 import com.authkit.sdk.api.model.AuthRequestState
+import com.authkit.sdk.api.model.AuthResult
+import com.authkit.sdk.api.model.AuthSession
 import com.authkit.sdk.api.model.AuthSuccessResult
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.LoginRequestState
 import com.authkit.sdk.api.model.SelectedChannel
 import com.authkit.sdk.api.model.SignUpData
 import com.authkit.sdk.api.model.SocialProvider
+import com.authkit.sdk.api.provider.AuthProvider
 import com.authkit.sdk.config.AuthFlowConfig
 import com.authkit.sdk.config.ForgotPasswordConfig
 import com.authkit.sdk.config.LinkSentConfig
@@ -19,6 +26,10 @@ import com.authkit.sdk.config.ResetPasswordConfig
 import com.authkit.sdk.config.SignUpConfig
 import com.authkit.sdk.domain.validation.LoginValidationConfig
 import com.authkit.sdk.domain.validation.ValidationRule
+import com.authkit.sdk.internal.network.RestAuthProvider
+import com.authkit.sdk.internal.session.SessionManager
+import com.authkit.sdk.internal.storage.InMemorySessionStorage
+import com.authkit.sdk.internal.storage.KeystoreSessionStorage
 import com.authkit.sdk.presentation.flow.AuthFlowContent
 import com.authkit.sdk.presentation.forgot.ForgotPasswordScreenContent
 import com.authkit.sdk.presentation.link.LinkSentScreenContent
@@ -26,17 +37,22 @@ import com.authkit.sdk.presentation.login.LoginScreenContent
 import com.authkit.sdk.presentation.otp.OtpVerificationScreenContent
 import com.authkit.sdk.presentation.reset.ResetPasswordScreenContent
 import com.authkit.sdk.presentation.signup.SignUpScreenContent
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Public entry point for the AuthKit SDK.
  *
- * Developers can either:
- * 1. Use [AuthFlow] for a complete, predefined multi-screen authentication flow with internal
- *    navigation and state management, OR
- * 2. Use standalone screens ([LoginScreen], [SignUpScreen], [ForgotPasswordScreen],
- *    [OtpVerificationScreen], [ResetPasswordScreen], [LinkSentScreen]) inside their own navigation graph.
+ * AuthKit supports two integration modes:
+ * 1. **Managed SDK Mode:** Call [initialize] once in `Application.onCreate()`, then use [AuthGate],
+ *    [AuthFlow], [session], [getValidAccessToken], and [logout].
+ * 2. **UI-Only / Custom Mode:** Use [AuthFlow] with custom [AuthFlowCallbacks] or individual
+ *    screens ([LoginScreen], [SignUpScreen], etc.) without calling [initialize].
  */
 object AuthKit {
+
+    private val sessionManager = SessionManager()
+    private var activeProvider: AuthProvider? = null
+    private var initialized = false
 
     private val defaultStrongPasswordRules: List<ValidationRule> = listOf(
         ValidationRule.Required("Password is required"),
@@ -44,26 +60,158 @@ object AuthKit {
     )
 
     /**
+     * Initializes the AuthKit SDK with encrypted session storage and an [AuthProvider].
+     *
+     * Safe to call in `Application.onCreate()`. Retains only `applicationContext`.
+     */
+    fun initialize(
+        context: Context,
+        config: AuthKitConfig = AuthKitConfig()
+    ) {
+        val appContext = context.applicationContext
+        val provider = config.provider ?: RestAuthProvider(config)
+        val storage = if (config.enableEncryptedStorage) {
+            KeystoreSessionStorage(appContext)
+        } else {
+            InMemorySessionStorage()
+        }
+        activeProvider = provider
+        sessionManager.configure(storage = storage, provider = provider)
+        initialized = true
+    }
+
+    /** Whether [initialize] has been called. */
+    val isInitialized: Boolean
+        get() = initialized
+
+    /** Live [StateFlow] of the current authenticated [AuthSession], or `null` when signed out. */
+    val session: StateFlow<AuthSession?>
+        get() = sessionManager.session
+
+    /** Convenience flag indicating whether a session is currently active. */
+    val isLoggedIn: Boolean
+        get() = sessionManager.session.value != null
+
+    /**
+     * Returns a valid access token, automatically refreshing it via the configured [AuthProvider]
+     * if expired (or if [forceRefresh] is `true`). Returns `null` if unauthenticated or refresh fails.
+     */
+    suspend fun getValidAccessToken(forceRefresh: Boolean = false): String? {
+        return sessionManager.getValidAccessToken(forceRefresh = forceRefresh)
+    }
+
+    /**
+     * Signs out the current user, notifies the [AuthProvider], and clears stored tokens.
+     */
+    suspend fun logout() {
+        sessionManager.logout()
+    }
+
+    /**
+     * Top-level reactive gate composable that automatically switches between unauthenticated
+     * ([AuthFlow] by default) and [authenticated] content based on [session].
+     */
+    @Composable
+    fun AuthGate(
+        modifier: Modifier = Modifier,
+        flowConfig: AuthFlowConfig = AuthFlowConfig(),
+        callbacks: AuthFlowCallbacks? = null,
+        loginValidation: LoginValidationConfig = LoginValidationConfig(),
+        signUpPasswordRules: List<ValidationRule> = defaultStrongPasswordRules,
+        onAuthSuccess: (AuthSuccessResult) -> Unit = {},
+        unauthenticated: (@Composable () -> Unit)? = null,
+        authenticated: @Composable (AuthSession) -> Unit
+    ) {
+        val currentSession by session.collectAsState()
+        val activeSession = currentSession
+        if (activeSession == null) {
+            if (unauthenticated != null) {
+                unauthenticated()
+            } else {
+                AuthFlow(
+                    modifier = modifier,
+                    config = flowConfig,
+                    callbacks = callbacks,
+                    loginValidation = loginValidation,
+                    signUpPasswordRules = signUpPasswordRules,
+                    onAuthSuccess = onAuthSuccess
+                )
+            }
+        } else {
+            authenticated(activeSession)
+        }
+    }
+
+    /**
      * Renders a complete, predefined authentication flow (Login, Sign Up, Forgot Password,
      * OTP Verification, Reset Password, and Link Sent confirmation) with built-in back-stack
      * navigation and request state management.
+     *
+     * When [callbacks] is `null` and [initialize] was called, AuthKit automatically wires
+     * the flow to the configured [AuthProvider] and [SessionManager].
      */
     @Composable
     fun AuthFlow(
         modifier: Modifier = Modifier,
         config: AuthFlowConfig = AuthFlowConfig(),
-        callbacks: AuthFlowCallbacks = AuthFlowCallbacks(),
+        callbacks: AuthFlowCallbacks? = null,
         loginValidation: LoginValidationConfig = LoginValidationConfig(),
         signUpPasswordRules: List<ValidationRule> = defaultStrongPasswordRules,
-        onAuthSuccess: (AuthSuccessResult) -> Unit
+        onAuthSuccess: (AuthSuccessResult) -> Unit = {}
     ) {
+        val resolvedCallbacks = callbacks ?: buildProviderCallbacks()
         AuthFlowContent(
             modifier = modifier,
             config = config,
-            callbacks = callbacks,
+            callbacks = resolvedCallbacks,
             onAuthSuccess = onAuthSuccess,
             loginValidation = loginValidation,
             signUpPasswordRules = signUpPasswordRules
+        )
+    }
+
+    private fun buildProviderCallbacks(): AuthFlowCallbacks {
+        val provider = activeProvider ?: return AuthFlowCallbacks()
+        return AuthFlowCallbacks(
+            onLogin = { credentials ->
+                when (val res = provider.login(credentials)) {
+                    is AuthResult.Success -> {
+                        sessionManager.updateSession(res.data)
+                        AuthResult.Success(Unit)
+                    }
+                    is AuthResult.Error -> res
+                }
+            },
+            onSignUp = { data ->
+                when (val res = provider.signUp(data)) {
+                    is AuthResult.Success -> {
+                        res.data?.let { sessionManager.updateSession(it) }
+                        AuthResult.Success(Unit)
+                    }
+                    is AuthResult.Error -> res
+                }
+            },
+            onRequestForgotPassword = { identifier, channel ->
+                provider.requestForgotPassword(identifier, channel)
+            },
+            onVerifyOtp = { identifier, otp, purpose ->
+                when (val res = provider.verifyOtp(identifier, otp, purpose)) {
+                    is AuthResult.Success -> {
+                        res.data?.let { sessionManager.updateSession(it) }
+                        AuthResult.Success(Unit)
+                    }
+                    is AuthResult.Error -> res
+                }
+            },
+            onResendOtp = { identifier, purpose ->
+                provider.resendOtp(identifier, purpose)
+            },
+            onResetPassword = { identifier, newPassword ->
+                provider.resetPassword(identifier, newPassword)
+            },
+            onResendLink = { identifier, purpose ->
+                provider.resendLink(identifier, purpose)
+            }
         )
     }
 
