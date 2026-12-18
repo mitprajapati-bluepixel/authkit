@@ -115,4 +115,17 @@ class ValidatorTest {
         assertTrue(Validator.validate("pixel_user", usernameRules).isValid)
         assertEquals(ValidationResult.Invalid("At least 3 chars"), Validator.validate("ab", usernameRules))
     }
+
+    @Test
+    fun `matches rule validates matching and mismatching values`() {
+        var password = "Password@1"
+        val rules = listOf(
+            ValidationRule.Matches("Passwords do not match") { password }
+        )
+        assertTrue(Validator.validate("Password@1", rules).isValid)
+        assertEquals(
+            ValidationResult.Invalid("Passwords do not match"),
+            Validator.validate("Different@1", rules)
+        )
+    }
 }

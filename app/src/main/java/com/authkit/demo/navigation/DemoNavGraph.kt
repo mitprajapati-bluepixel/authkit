@@ -7,6 +7,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.authkit.demo.presentation.examples.AuthFlowLinkExample
+import com.authkit.demo.presentation.examples.AuthFlowOtpExample
 import com.authkit.demo.presentation.examples.AuthSimulationExample
 import com.authkit.demo.presentation.examples.CustomBrandingExample
 import com.authkit.demo.presentation.examples.CustomContentExample
@@ -14,6 +16,7 @@ import com.authkit.demo.presentation.examples.CustomValidationExample
 import com.authkit.demo.presentation.examples.DarkThemeExample
 import com.authkit.demo.presentation.examples.DefaultLoginExample
 import com.authkit.demo.presentation.examples.LivePlaygroundExample
+import com.authkit.demo.presentation.examples.StandaloneScreensExample
 import com.authkit.demo.presentation.examples.UsernameLoginExample
 import com.authkit.demo.presentation.home.DemoExampleItem
 import com.authkit.demo.presentation.home.HomeScreen
@@ -29,6 +32,9 @@ object DemoRoutes {
     const val AUTH_SIMULATION = "example_simulation"
     const val CUSTOM_CONTENT = "example_custom_content"
     const val LIVE_PLAYGROUND = "example_playground"
+    const val AUTH_FLOW_OTP = "example_flow_otp"
+    const val AUTH_FLOW_LINK = "example_flow_link"
+    const val STANDALONE_SCREENS = "example_standalone"
     const val SUCCESS = "success/{identifier}"
 
     fun success(identifier: String): String = "success/${Uri.encode(identifier)}"
@@ -82,6 +88,24 @@ val DemoExamples = listOf(
         number = 8,
         title = "Live Customization Playground",
         description = "Modify branding, colors, corner radius, and toggles in real time."
+    ),
+    DemoExampleItem(
+        route = DemoRoutes.AUTH_FLOW_OTP,
+        number = 9,
+        title = "Complete AuthFlow (OTP)",
+        description = "End-to-end Login, Sign Up, Email/Phone switcher, OTP timer, Reset Password, and Social buttons."
+    ),
+    DemoExampleItem(
+        route = DemoRoutes.AUTH_FLOW_LINK,
+        number = 10,
+        title = "Complete AuthFlow (Reset Link)",
+        description = "Dark theme flow using email verification & password reset links."
+    ),
+    DemoExampleItem(
+        route = DemoRoutes.STANDALONE_SCREENS,
+        number = 11,
+        title = "Standalone Auth Screens",
+        description = "Use SignUp, ForgotPassword, OTP, ResetPassword, and LinkSent independently."
     )
 )
 
@@ -127,6 +151,25 @@ fun DemoNavGraph() {
         }
         composable(DemoRoutes.LIVE_PLAYGROUND) {
             LivePlaygroundExample(onBack = { navController.popBackStack() })
+        }
+        composable(DemoRoutes.AUTH_FLOW_OTP) {
+            AuthFlowOtpExample(
+                onBack = { navController.popBackStack() },
+                onNavigateToSuccess = { identifier ->
+                    navController.navigate(DemoRoutes.success(identifier))
+                }
+            )
+        }
+        composable(DemoRoutes.AUTH_FLOW_LINK) {
+            AuthFlowLinkExample(
+                onBack = { navController.popBackStack() },
+                onNavigateToSuccess = { identifier ->
+                    navController.navigate(DemoRoutes.success(identifier))
+                }
+            )
+        }
+        composable(DemoRoutes.STANDALONE_SCREENS) {
+            StandaloneScreensExample(onBack = { navController.popBackStack() })
         }
         composable(
             route = DemoRoutes.SUCCESS,

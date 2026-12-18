@@ -23,6 +23,7 @@ class FakeAuthRepository {
         const val DEMO_EMAIL = "demo@authkit.dev"
         const val DEMO_PASSWORD = "Demo@123"
         const val LOCKED_EMAIL = "locked@authkit.dev"
+        const val DEMO_OTP = "123456"
     }
 
     suspend fun login(identifier: String, password: String): FakeAuthResult {
