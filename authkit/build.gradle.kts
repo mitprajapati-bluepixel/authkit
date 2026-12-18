@@ -65,9 +65,9 @@ dependencies {
 publishing {
     publications {
         register<MavenPublication>("release") {
-            groupId = findProperty("group")?.toString()?.takeIf { it.isNotBlank() } ?: "com.authkit"
+            groupId = providers.gradleProperty("group").orNull?.takeIf { it.isNotBlank() } ?: "com.authkit"
             artifactId = "authkit"
-            version = findProperty("version")?.toString()?.takeIf { it != "unspecified" && it.isNotBlank() } ?: "0.2.0"
+            version = providers.gradleProperty("version").orNull?.takeIf { it.isNotBlank() } ?: "0.3.0"
 
             afterEvaluate {
                 from(components["release"])

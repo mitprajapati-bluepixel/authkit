@@ -2,6 +2,16 @@
 
 All notable changes to the AuthKit SDK will be documented in this file.
 
+## [0.3.0] - 2026-12-18
+
+### Added
+- `AuthKit.initialize(context, AuthKitConfig)` for one-time SDK configuration.
+- `AuthProvider` pluggable backend interface and built-in `RestAuthProvider` (`HttpURLConnection` + JSON).
+- Encrypted Android Keystore session persistence (`KeystoreSessionStorage`) and `SessionManager` with `Mutex`-protected automatic token refresh.
+- Reactive `AuthKit.session: StateFlow<AuthSession?>`, `AuthKit.isLoggedIn`, `AuthKit.getValidAccessToken()`, and `AuthKit.logout()`.
+- `AuthKit.AuthGate(...)` root composable for reactive authenticated/unauthenticated routing.
+- Demo app `DemoApplication` and Example 12 showcasing full SDK mode.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
