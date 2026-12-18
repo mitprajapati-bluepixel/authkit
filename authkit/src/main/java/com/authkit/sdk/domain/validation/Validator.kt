@@ -44,5 +44,6 @@ object Validator {
         is ValidationRule.ContainsNumber -> value.any { it.isDigit() }
         is ValidationRule.ContainsSpecialCharacter -> value.any { !it.isLetterOrDigit() && !it.isWhitespace() }
         is ValidationRule.Custom -> rule.validator(value)
+        is ValidationRule.Matches -> value == rule.targetProvider()
     }
 }

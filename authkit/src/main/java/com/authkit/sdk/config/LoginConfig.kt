@@ -1,6 +1,9 @@
 package com.authkit.sdk.config
 
 import androidx.compose.ui.Alignment
+import com.authkit.sdk.api.model.CountryCode
+import com.authkit.sdk.api.model.DefaultCountryCodes
+import com.authkit.sdk.api.model.IdentifierChannel
 import com.authkit.sdk.theme.AuthDefaults
 import com.authkit.sdk.theme.AuthTheme
 
@@ -15,6 +18,9 @@ import com.authkit.sdk.theme.AuthTheme
 data class LoginConfig(
     val theme: AuthTheme? = null,
     val branding: LoginBranding = LoginBranding(),
+    val channel: IdentifierChannel = IdentifierChannel.Email,
+    val countryCodes: List<CountryCode> = DefaultCountryCodes.all,
+    val defaultCountryCode: CountryCode = DefaultCountryCodes.US,
     val identifierField: TextFieldConfig = AuthDefaults.defaultIdentifierFieldConfig(),
     val passwordField: PasswordFieldConfig = PasswordFieldConfig(),
     val loginButton: LoginButtonConfig = LoginButtonConfig(),
@@ -26,5 +32,6 @@ data class LoginConfig(
         visible = false,
         alignment = Alignment.CenterHorizontally
     ),
+    val social: SocialAuthConfig = SocialAuthConfig(),
     val layout: LoginLayoutConfig = LoginLayoutConfig()
 )

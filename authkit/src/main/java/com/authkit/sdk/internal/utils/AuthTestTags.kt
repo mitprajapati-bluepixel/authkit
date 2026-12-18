@@ -2,11 +2,19 @@ package com.authkit.sdk.internal.utils
 
 internal object AuthTestTags {
     const val LOGIN_SCREEN = "authkit_login_screen"
+    const val SIGNUP_SCREEN = "authkit_signup_screen"
+    const val FORGOT_PASSWORD_SCREEN = "authkit_forgot_password_screen"
+    const val OTP_SCREEN = "authkit_otp_screen"
+    const val RESET_PASSWORD_SCREEN = "authkit_reset_password_screen"
+    const val LINK_SENT_SCREEN = "authkit_link_sent_screen"
+
     const val HEADER_LOGO = "authkit_header_logo"
     const val HEADER_TITLE = "authkit_header_title"
     const val HEADER_SUBTITLE = "authkit_header_subtitle"
+    const val FULL_NAME_FIELD = "authkit_full_name_field"
     const val IDENTIFIER_FIELD = "authkit_identifier_field"
     const val PASSWORD_FIELD = "authkit_password_field"
+    const val CONFIRM_PASSWORD_FIELD = "authkit_confirm_password_field"
     const val PASSWORD_VISIBILITY_TOGGLE = "authkit_password_visibility_toggle"
     const val CLEAR_IDENTIFIER_BUTTON = "authkit_clear_identifier_button"
     const val LOGIN_BUTTON = "authkit_login_button"
@@ -16,4 +24,9 @@ internal object AuthTestTags {
     const val GENERAL_ERROR_MESSAGE = "authkit_general_error_message"
     const val IDENTIFIER_ERROR_MESSAGE = "authkit_identifier_error_message"
     const val PASSWORD_ERROR_MESSAGE = "authkit_password_error_message"
+    const val OTP_FIELD = "authkit_otp_field"
+    const val OTP_RESEND_BUTTON = "authkit_otp_resend_button"
+    const val TERMS_CHECKBOX = "authkit_terms_checkbox"
+    const val CHANNEL_EMAIL_TAB = "authkit_channel_email_tab"
+    const val CHANNEL_PHONE_TAB = "authkit_channel_phone_tab"
 }

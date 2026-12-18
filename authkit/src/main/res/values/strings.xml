@@ -4,8 +4,14 @@
     <string name="authkit_default_subtitle">Sign in to your account to continue</string>
     <string name="authkit_default_identifier_label">Email</string>
     <string name="authkit_default_identifier_placeholder">you@example.com</string>
+    <string name="authkit_default_phone_label">Phone number</string>
+    <string name="authkit_default_phone_placeholder">555 123 4567</string>
     <string name="authkit_default_password_label">Password</string>
     <string name="authkit_default_password_placeholder">Enter your password</string>
+    <string name="authkit_default_confirm_password_label">Confirm password</string>
+    <string name="authkit_default_confirm_password_placeholder">Re-enter your password</string>
+    <string name="authkit_default_full_name_label">Full name</string>
+    <string name="authkit_default_full_name_placeholder">Alex Morgan</string>
     <string name="authkit_default_login_button">Sign in</string>
     <string name="authkit_default_forgot_password">Forgot password?</string>
     <string name="authkit_default_sign_up">Don\'t have an account? Sign up</string>
@@ -16,4 +22,49 @@
     <string name="authkit_validation_required">This field is required</string>
     <string name="authkit_validation_email">Enter a valid email address</string>
     <string name="authkit_validation_password_required">Password is required</string>
+
+    <!-- Sign Up -->
+    <string name="authkit_signup_title">Create account</string>
+    <string name="authkit_signup_subtitle">Sign up to get started</string>
+    <string name="authkit_signup_button">Create account</string>
+    <string name="authkit_signup_have_account">Already have an account? Sign in</string>
+    <string name="authkit_terms_prefix">I agree to the </string>
+    <string name="authkit_terms_link">Terms of Service</string>
+    <string name="authkit_terms_and"> and </string>
+    <string name="authkit_privacy_link">Privacy Policy</string>
+    <string name="authkit_terms_error">Please accept the Terms and Privacy Policy</string>
+
+    <!-- Forgot Password -->
+    <string name="authkit_forgot_title">Forgot password?</string>
+    <string name="authkit_forgot_subtitle_otp">Enter your email or phone to receive a verification code</string>
+    <string name="authkit_forgot_subtitle_link">Enter your email to receive a password reset link</string>
+    <string name="authkit_forgot_button_otp">Send verification code</string>
+    <string name="authkit_forgot_button_link">Send reset link</string>
+    <string name="authkit_back_to_login">Back to sign in</string>
+
+    <!-- OTP Verification -->
+    <string name="authkit_otp_title">Verify your code</string>
+    <string name="authkit_otp_subtitle_prefix">Enter the code sent to </string>
+    <string name="authkit_otp_button">Verify</string>
+    <string name="authkit_otp_resend">Resend code</string>
+    <string name="authkit_otp_resend_countdown">Resend code in %1$ds</string>
+    <string name="authkit_otp_invalid">Enter the complete verification code</string>
+
+    <!-- Reset Password -->
+    <string name="authkit_reset_title">Reset password</string>
+    <string name="authkit_reset_subtitle">Create a new strong password for your account</string>
+    <string name="authkit_reset_new_password_label">New password</string>
+    <string name="authkit_reset_button">Update password</string>
+
+    <!-- Link Sent -->
+    <string name="authkit_link_sent_title">Check your inbox</string>
+    <string name="authkit_link_sent_subtitle_prefix">We sent a link to </string>
+    <string name="authkit_link_sent_resend">Resend link</string>
+    <string name="authkit_link_sent_resend_countdown">Resend link in %1$ds</string>
+
+    <!-- Social / Channel -->
+    <string name="authkit_social_divider">Or continue with</string>
+    <string name="authkit_channel_email">Email</string>
+    <string name="authkit_channel_phone">Phone</string>
+    <string name="authkit_select_country">Select country</string>
 </resources>

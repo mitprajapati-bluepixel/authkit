@@ -84,4 +84,10 @@ sealed interface ValidationRule {
         override val message: String,
         val validator: (String) -> Boolean
     ) : ValidationRule
+
+    /** Requires the value to exactly match the string returned by [targetProvider]. */
+    data class Matches(
+        override val message: String = "Values do not match",
+        val targetProvider: () -> String
+    ) : ValidationRule
 }
