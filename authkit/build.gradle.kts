@@ -42,6 +42,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -66,7 +67,7 @@ publishing {
         register<MavenPublication>("release") {
             groupId = findProperty("group")?.toString()?.takeIf { it.isNotBlank() } ?: "com.authkit"
             artifactId = "authkit"
-            version = findProperty("version")?.toString()?.takeIf { it != "unspecified" && it.isNotBlank() } ?: "0.1.0"
+            version = findProperty("version")?.toString()?.takeIf { it != "unspecified" && it.isNotBlank() } ?: "0.2.0"
 
             afterEvaluate {
                 from(components["release"])

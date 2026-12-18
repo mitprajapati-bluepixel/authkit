@@ -2,6 +2,18 @@
 
 All notable changes to the AuthKit SDK will be documented in this file.
 
+## [0.2.0] - 2026-12-18
+
+### Added
+- Predefined end-to-end `AuthKit.AuthFlow(...)` orchestrator with internal back-stack navigation and `AuthFlowConfig` / `AuthFlowCallbacks`.
+- Standalone screens: `AuthKit.SignUpScreen`, `AuthKit.ForgotPasswordScreen`, `AuthKit.OtpVerificationScreen`, `AuthKit.ResetPasswordScreen`, and `AuthKit.LinkSentScreen`.
+- Email / Phone / `EmailOrPhone` channel switcher (`AuthChannelSwitcher`) and country dial-code selector (`AuthPhoneField`, `DefaultCountryCodes`).
+- OTP verification code input (`AuthOtpField`) and automatic resend countdown timer (`AuthCountdownText`).
+- Live password strength meter & requirement checklist (`AuthPasswordStrengthIndicator`).
+- Terms & Privacy acceptance checkbox (`AuthTermsCheckbox`) and social/SSO provider buttons (`AuthSocialSection`).
+- `ValidationRule.Matches` for confirm-password validation.
+- Demo app examples 9, 10, and 11 showcasing `AuthFlow` (OTP & Reset Link) and standalone screens.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
