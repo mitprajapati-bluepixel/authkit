@@ -2,6 +2,12 @@
 
 All notable changes to the AuthKit SDK will be documented in this file.
 
+## [0.4.0] - Unreleased (WIP)
+
+### Added
+- `AuthResponseMapping` and `AuthRequestMapping` on `AuthKitConfig` for custom REST server JSON schemas (supporting dot-path nested keys like `data.tokens.auth_token`, custom `identifierKey`, and `errorMessagePaths`).
+- `AuthJsonMapper` for dot-path JSON response parsing in `RestAuthProvider`.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

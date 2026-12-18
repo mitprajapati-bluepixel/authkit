@@ -52,6 +52,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20180813")
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -67,7 +68,7 @@ publishing {
         register<MavenPublication>("release") {
             groupId = providers.gradleProperty("group").orNull?.takeIf { it.isNotBlank() } ?: "com.authkit"
             artifactId = "authkit"
-            version = providers.gradleProperty("version").orNull?.takeIf { it.isNotBlank() } ?: "0.3.0"
+            version = providers.gradleProperty("version").orNull?.takeIf { it.isNotBlank() } ?: "0.4.0"
 
             afterEvaluate {
                 from(components["release"])
