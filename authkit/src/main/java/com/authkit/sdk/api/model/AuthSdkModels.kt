@@ -55,14 +55,64 @@ data class AuthEndpoints(
 )
 
 /**
+ * Configures dot-path JSON keys used by AuthKit's built-in REST provider to parse responses
+ * from custom backend servers (for example, `"data.tokens.access_token"` or `"auth_token"`).
+ *
+ * Defaults cover common conventions (`accessToken`, `access_token`, `token`, `auth_token`, etc.).
+ */
+data class AuthResponseMapping(
+    val accessTokenPaths: List<String> = listOf(
+        "accessToken", "access_token", "token", "auth_token",
+        "data.accessToken", "data.access_token", "data.token"
+    ),
+    val refreshTokenPaths: List<String> = listOf(
+        "refreshToken", "refresh_token",
+        "data.refreshToken", "data.refresh_token"
+    ),
+    val expiresAtEpochMsPaths: List<String> = listOf(
+        "expiresAtEpochMs", "expires_at", "data.expiresAtEpochMs"
+    ),
+    val expiresInSecondsPaths: List<String> = listOf(
+        "expiresInSeconds", "expires_in", "data.expiresInSeconds", "data.expires_in"
+    ),
+    val userIdPaths: List<String> = listOf(
+        "user.id", "data.user.id", "userId", "user_id", "id"
+    ),
+    val userIdentifierPaths: List<String> = listOf(
+        "user.identifier", "user.email", "data.user.identifier", "data.user.email", "email", "identifier"
+    ),
+    val userDisplayNamePaths: List<String> = listOf(
+        "user.displayName", "user.name", "data.user.displayName", "data.user.name", "name"
+    ),
+    val errorMessagePaths: List<String> = listOf(
+        "message", "error", "error.message", "detail"
+    )
+)
+
+/**
+ * Configures JSON request body keys sent by AuthKit's built-in REST provider to custom servers
+ * (for example, setting [identifierKey] = `"email"` when your backend expects `{"email": ...}`).
+ */
+data class AuthRequestMapping(
+    val identifierKey: String = "identifier",
+    val passwordKey: String = "password",
+    val fullNameKey: String = "fullName",
+    val otpKey: String = "otp",
+    val refreshTokenKey: String = "refreshToken",
+    val newPasswordKey: String = "newPassword"
+)
+
+/**
  * Global SDK configuration passed to `AuthKit.initialize(context, config)`.
  *
  * Provide either a [provider] (for custom backends or simulated testing) or a [baseUrl]
- * (to use AuthKit's built-in REST provider).
+ * (to use AuthKit's built-in REST provider with [endpoints], [requestMapping], and [responseMapping]).
  */
 data class AuthKitConfig(
     val baseUrl: String? = null,
     val endpoints: AuthEndpoints = AuthEndpoints(),
+    val requestMapping: AuthRequestMapping = AuthRequestMapping(),
+    val responseMapping: AuthResponseMapping = AuthResponseMapping(),
     val defaultHeaders: Map<String, String> = emptyMap(),
     val connectTimeoutMs: Int = 15_000,
     val readTimeoutMs: Int = 15_000,

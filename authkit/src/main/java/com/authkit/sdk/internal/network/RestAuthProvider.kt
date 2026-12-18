@@ -4,7 +4,6 @@ import com.authkit.sdk.api.model.AuthKitConfig
 import com.authkit.sdk.api.model.AuthResult
 import com.authkit.sdk.api.model.AuthSession
 import com.authkit.sdk.api.model.AuthTokens
-import com.authkit.sdk.api.model.AuthUser
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.OtpPurpose
 import com.authkit.sdk.api.model.SelectedChannel
@@ -18,38 +17,46 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Lightweight built-in REST [AuthProvider] backed by [HttpURLConnection] and [JSONObject].
+ * Lightweight built-in REST [AuthProvider] backed by [HttpURLConnection], [JSONObject],
+ * [AuthKitConfig.requestMapping], and [AuthKitConfig.responseMapping].
  */
 internal class RestAuthProvider(
     private val config: AuthKitConfig
 ) : AuthProvider {
 
     private val baseUrl: String = config.baseUrl?.trimEnd('/') ?: ""
+    private val req = config.requestMapping
+    private val resMap = config.responseMapping
 
     override suspend fun login(credentials: LoginCredentials): AuthResult<AuthSession> {
         val body = JSONObject().apply {
-            put("identifier", credentials.identifier)
-            put("password", credentials.password)
+            put(req.identifierKey, credentials.identifier)
+            put(req.passwordKey, credentials.password)
         }
-        return postForSession(config.endpoints.loginPath, body, fallbackIdentifier = credentials.identifier)
+        return when (val res = postJson(config.endpoints.loginPath, body)) {
+            is HttpOutcome.Success -> {
+                val session = AuthJsonMapper.parseSession(res.json, resMap, credentials.identifier)
+                if (session != null) {
+                    AuthResult.Success(session)
+                } else {
+                    AuthResult.Error(message = "Missing access token in login response.")
+                }
+            }
+            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+        }
     }
 
     override suspend fun signUp(data: SignUpData): AuthResult<AuthSession?> {
         val body = JSONObject().apply {
-            if (data.fullName != null) put("fullName", data.fullName)
-            put("identifier", data.identifier)
+            if (data.fullName != null) put(req.fullNameKey, data.fullName)
+            put(req.identifierKey, data.identifier)
             put("channel", data.channel.name.lowercase())
-            put("password", data.password)
+            put(req.passwordKey, data.password)
             put("acceptedTerms", data.acceptedTerms)
         }
         return when (val res = postJson(config.endpoints.signUpPath, body)) {
             is HttpOutcome.Success -> {
-                val accessToken = res.json.optString("accessToken")
-                if (accessToken.isNotBlank()) {
-                    AuthResult.Success(parseSession(res.json, data.identifier))
-                } else {
-                    AuthResult.Success(null)
-                }
+                AuthResult.Success(AuthJsonMapper.parseSession(res.json, resMap, data.identifier))
             }
             is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
         }
@@ -57,7 +64,7 @@ internal class RestAuthProvider(
 
     override suspend fun requestForgotPassword(identifier: String, channel: SelectedChannel): AuthResult<Unit> {
         val body = JSONObject().apply {
-            put("identifier", identifier)
+            put(req.identifierKey, identifier)
             put("channel", channel.name.lowercase())
         }
         return postForUnit(config.endpoints.forgotPasswordPath, body)
@@ -65,18 +72,13 @@ internal class RestAuthProvider(
 
     override suspend fun verifyOtp(identifier: String, otp: String, purpose: OtpPurpose): AuthResult<AuthSession?> {
         val body = JSONObject().apply {
-            put("identifier", identifier)
-            put("otp", otp)
+            put(req.identifierKey, identifier)
+            put(req.otpKey, otp)
             put("purpose", purpose.name.lowercase())
         }
         return when (val res = postJson(config.endpoints.verifyOtpPath, body)) {
             is HttpOutcome.Success -> {
-                val accessToken = res.json.optString("accessToken")
-                if (accessToken.isNotBlank()) {
-                    AuthResult.Success(parseSession(res.json, identifier))
-                } else {
-                    AuthResult.Success(null)
-                }
+                AuthResult.Success(AuthJsonMapper.parseSession(res.json, resMap, identifier))
             }
             is HttpOutcome.Failure -> AuthResult.Error(otpError = res.message)
         }
@@ -84,7 +86,7 @@ internal class RestAuthProvider(
 
     override suspend fun resendOtp(identifier: String, purpose: OtpPurpose): AuthResult<Unit> {
         val body = JSONObject().apply {
-            put("identifier", identifier)
+            put(req.identifierKey, identifier)
             put("purpose", purpose.name.lowercase())
         }
         return postForUnit(config.endpoints.resendOtpPath, body)
@@ -92,15 +94,15 @@ internal class RestAuthProvider(
 
     override suspend fun resetPassword(identifier: String, newPassword: String): AuthResult<Unit> {
         val body = JSONObject().apply {
-            put("identifier", identifier)
-            put("newPassword", newPassword)
+            put(req.identifierKey, identifier)
+            put(req.newPasswordKey, newPassword)
         }
         return postForUnit(config.endpoints.resetPasswordPath, body)
     }
 
     override suspend fun resendLink(identifier: String, purpose: OtpPurpose): AuthResult<Unit> {
         val body = JSONObject().apply {
-            put("identifier", identifier)
+            put(req.identifierKey, identifier)
             put("purpose", purpose.name.lowercase())
         }
         return postForUnit(config.endpoints.resendLinkPath, body)
@@ -108,15 +110,15 @@ internal class RestAuthProvider(
 
     override suspend fun refreshSession(refreshToken: String): AuthResult<AuthTokens> {
         val body = JSONObject().apply {
-            put("refreshToken", refreshToken)
+            put(req.refreshTokenKey, refreshToken)
         }
         return when (val res = postJson(config.endpoints.refreshTokenPath, body)) {
             is HttpOutcome.Success -> {
-                val accessToken = res.json.optString("accessToken")
-                if (accessToken.isBlank()) {
-                    AuthResult.Error(message = "Missing accessToken in refresh response")
+                val tokens = AuthJsonMapper.parseTokens(res.json, resMap)
+                if (tokens == null) {
+                    AuthResult.Error(message = "Missing access token in refresh response")
                 } else {
-                    AuthResult.Success(parseTokens(res.json))
+                    AuthResult.Success(tokens)
                 }
             }
             is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
@@ -128,17 +130,6 @@ internal class RestAuthProvider(
         val body = JSONObject()
         val headers = if (accessToken != null) mapOf("Authorization" to "Bearer $accessToken") else emptyMap()
         postJson(config.endpoints.logoutPath, body, extraHeaders = headers)
-    }
-
-    private suspend fun postForSession(
-        path: String,
-        body: JSONObject,
-        fallbackIdentifier: String
-    ): AuthResult<AuthSession> {
-        return when (val res = postJson(path, body)) {
-            is HttpOutcome.Success -> AuthResult.Success(parseSession(res.json, fallbackIdentifier))
-            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
-        }
     }
 
     private suspend fun postForUnit(path: String, body: JSONObject): AuthResult<Unit> {
@@ -189,38 +180,12 @@ internal class RestAuthProvider(
             if (code in 200..299) {
                 HttpOutcome.Success(json)
             } else {
-                val msg = json.optString("message")
-                    .ifBlank { json.optString("error") }
-                    .ifBlank { "Request failed with status $code" }
-                HttpOutcome.Failure(msg)
+                HttpOutcome.Failure(AuthJsonMapper.parseErrorMessage(json, resMap, code))
             }
         } catch (e: Exception) {
             HttpOutcome.Failure(e.message ?: "Network request failed")
         } finally {
             connection?.disconnect()
         }
-    }
-
-    private fun parseSession(json: JSONObject, fallbackIdentifier: String): AuthSession {
-        val userObj = json.optJSONObject("user") ?: JSONObject()
-        val user = AuthUser(
-            id = userObj.optString("id").ifBlank { fallbackIdentifier },
-            identifier = userObj.optString("identifier").ifBlank { fallbackIdentifier },
-            displayName = userObj.optString("displayName").takeIf { it.isNotBlank() }
-        )
-        return AuthSession(user = user, tokens = parseTokens(json))
-    }
-
-    private fun parseTokens(json: JSONObject): AuthTokens {
-        val expiresAt = when {
-            json.has("expiresAtEpochMs") -> json.getLong("expiresAtEpochMs")
-            json.has("expiresInSeconds") -> System.currentTimeMillis() + json.getLong("expiresInSeconds") * 1000L
-            else -> null
-        }
-        return AuthTokens(
-            accessToken = json.optString("accessToken"),
-            refreshToken = json.optString("refreshToken").takeIf { it.isNotBlank() },
-            expiresAtEpochMs = expiresAt
-        )
     }
 }
