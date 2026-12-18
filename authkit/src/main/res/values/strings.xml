@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="authkit_default_title">Welcome back</string>
+    <string name="authkit_default_subtitle">Sign in to your account to continue</string>
+    <string name="authkit_default_identifier_label">Email</string>
+    <string name="authkit_default_identifier_placeholder">you@example.com</string>
+    <string name="authkit_default_password_label">Password</string>
+    <string name="authkit_default_password_placeholder">Enter your password</string>
+    <string name="authkit_default_login_button">Sign in</string>
+    <string name="authkit_default_forgot_password">Forgot password?</string>
+    <string name="authkit_default_sign_up">Don\'t have an account? Sign up</string>
+    <string name="authkit_show_password">Show password</string>
+    <string name="authkit_hide_password">Hide password</string>
+    <string name="authkit_clear_text">Clear text</string>
+    <string name="authkit_error_prefix">Error:</string>
+    <string name="authkit_validation_required">This field is required</string>
+    <string name="authkit_validation_email">Enter a valid email address</string>
+    <string name="authkit_validation_password_required">Password is required</string>
+</resources>
