@@ -1,6 +1,4 @@
 jdk:
   - openjdk21
-before_install:
-  - sdk install java 21.0.5-tem || true
 install:
   - ./gradlew :authkit:publishToMavenLocal

@@ -3,3 +3,4 @@
 -keep class com.authkit.sdk.config.** { *; }
 -keep class com.authkit.sdk.theme.** { *; }
 -keep class com.authkit.sdk.domain.validation.** { *; }
+-keep class com.authkit.sdk.presentation.components.** { *; }
