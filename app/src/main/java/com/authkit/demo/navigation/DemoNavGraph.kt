@@ -15,6 +15,7 @@ import com.authkit.demo.presentation.examples.CustomContentExample
 import com.authkit.demo.presentation.examples.CustomValidationExample
 import com.authkit.demo.presentation.examples.DarkThemeExample
 import com.authkit.demo.presentation.examples.DefaultLoginExample
+import com.authkit.demo.presentation.examples.FullSdkAuthGateExample
 import com.authkit.demo.presentation.examples.LivePlaygroundExample
 import com.authkit.demo.presentation.examples.StandaloneScreensExample
 import com.authkit.demo.presentation.examples.UsernameLoginExample
@@ -35,6 +36,7 @@ object DemoRoutes {
     const val AUTH_FLOW_OTP = "example_flow_otp"
     const val AUTH_FLOW_LINK = "example_flow_link"
     const val STANDALONE_SCREENS = "example_standalone"
+    const val FULL_SDK_GATE = "example_full_sdk_gate"
     const val SUCCESS = "success/{identifier}"
 
     fun success(identifier: String): String = "success/${Uri.encode(identifier)}"
@@ -106,6 +108,12 @@ val DemoExamples = listOf(
         number = 11,
         title = "Standalone Auth Screens",
         description = "Use SignUp, ForgotPassword, OTP, ResetPassword, and LinkSent independently."
+    ),
+    DemoExampleItem(
+        route = DemoRoutes.FULL_SDK_GATE,
+        number = 12,
+        title = "Full SDK (AuthGate & Session)",
+        description = "AuthKit.initialize(), encrypted Keystore session persistence, token refresh, and AuthGate."
     )
 )
 
@@ -170,6 +178,9 @@ fun DemoNavGraph() {
         }
         composable(DemoRoutes.STANDALONE_SCREENS) {
             StandaloneScreensExample(onBack = { navController.popBackStack() })
+        }
+        composable(DemoRoutes.FULL_SDK_GATE) {
+            FullSdkAuthGateExample(onBack = { navController.popBackStack() })
         }
         composable(
             route = DemoRoutes.SUCCESS,
