@@ -1,83 +1,122 @@
 # AuthKit
 
-**AuthKit** is a lightweight, customizable Jetpack Compose Authentication UI SDK for Android.
+**AuthKit** is a customizable Jetpack Compose Authentication SDK for Android.
 
-- **Current Version:** `0.1.0`
+- **Current Version:** `0.3.0`
 - **Minimum Android SDK:** API 24 (Android 7.0)
 - **Language & UI:** Kotlin + Jetpack Compose + Material 3
 
-> **Scope Note (v0.1.0):** This initial release focuses exclusively on a customizable login screen, synchronous form validation, branding, theming, internal form state management, and external authentication event handling. It does **not** perform network requests, store credentials, or manage tokens/sessions.
->
 > **Licensing Note:** Public open-source licensing must be finalized before public distribution.
+
+---
+
+## How AuthKit Works (Two Integration Modes)
+
+AuthKit is designed so any Android developer can integrate authentication in minutes, regardless of how their backend is built:
+
+1. **Built-in REST Mode (Zero networking code):**
+   Give AuthKit your server's `baseUrl` and endpoint paths once in `Application.onCreate()`. When the user submits a form, AuthKit validates inputs locally, shows loading states, sends the HTTP request, displays server errors if any, encrypts and stores tokens in Android Keystore, refreshes expired tokens automatically, and routes the user to your Home screen via `AuthKit.AuthGate`.
+2. **Custom Provider / UI-Only Mode (Bring your own Retrofit, Ktor, or Firebase):**
+   Implement `AuthProvider` (or pass `AuthFlowCallbacks` / standalone screen callbacks). AuthKit still manages all UI screens, validation, loading spinners, OTP countdowns, back-stack navigation, and encrypted token storage while delegating API calls to your code.
 
 ---
 
 ## Features
 
-- **Zero-config entry point:** Drop in `AuthKit.LoginScreen(...)` with sensible defaults.
-- **Full branding & theming:** Built-in `AuthTheme.light()` and `AuthTheme.dark()`, `AuthDefaults.fromMaterialTheme()`, custom logos (composable or drawable), typography, colors, and corner radii.
-- **Flexible identifier field:** Supports email (default), username, phone number, employee ID, or customer ID without forcing email validation.
-- **Extensible validation engine:** 11 built-in `ValidationRule` types (`Required`, `Email`, `MinLength`, `MaxLength`, `PhoneNumber`, `Regex`, `ContainsUppercase`, `ContainsLowercase`, `ContainsNumber`, `ContainsSpecialCharacter`, `Custom`) and 3 `ValidationMode`s (`OnSubmit`, `OnChange`, `OnFocusLost`).
-- **External request state:** Reacts to host-owned `LoginRequestState` (`isLoading`, `errorMessage`, `identifierError`, `passwordError`).
-- **Composable slots:** `headerContent`, `beforeButtonContent`, and `footerContent`.
-- **Security & privacy by design:** No `INTERNET` permission, no password logging, redacted `toString()`, and passwords are never persisted in `rememberSaveable` or storage.
+- **Managed SDK & Session Engine:** `AuthKit.initialize(...)`, Android Keystore AES-256-GCM encrypted `SessionManager`, `Mutex`-protected token refresh (`AuthKit.getValidAccessToken()`), `AuthKit.session: StateFlow<AuthSession?>`, and `AuthKit.logout()`.
+- **Reactive Root Wrapper:** `AuthKit.AuthGate(...)` automatically switches between `AuthFlow` and your authenticated UI.
+- **Predefined Multi-Screen Flow:** `AuthKit.AuthFlow(...)` handles `Login` ↔ `SignUp` → `OTP` / `LinkSent` and `ForgotPassword` → `OTP` → `ResetPassword` with built-in back-stack and `BackHandler` protection.
+- **Standalone Screens:** `LoginScreen`, `SignUpScreen`, `ForgotPasswordScreen`, `OtpVerificationScreen`, `ResetPasswordScreen`, and `LinkSentScreen`.
+- **Rich Auth Components:** Email/Phone channel switcher, country dial-code picker, OTP box input with resend timer, live password strength checklist, Terms & Privacy checkbox, and social/SSO buttons.
+- **Extensible Validation Engine:** 12 built-in `ValidationRule`s and 3 `ValidationMode`s (`OnSubmit`, `OnChange`, `OnFocusLost`).
 
 ---
 
-## Project Structure
+## Installation
 
-```text
-AuthKit/
-├── app/                     # Demo Android application (com.authkit.demo)
-├── authkit/                 # Android Library SDK module (com.authkit.sdk)
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── INTEGRATION.md
-│   └── CUSTOMIZATION.md
-├── gradle/
-│   └── libs.versions.toml
-├── CHANGELOG.md
-├── jitpack.yml
-└── README.md
-```
+### Via JitPack
 
----
-
-## Local Installation
-
-### As a Gradle module
-
+In `settings.gradle.kts`:
 ```kotlin
-// settings.gradle.kts
-include(":authkit")
-
-// app/build.gradle.kts
-dependencies {
-    implementation(project(":authkit"))
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
 }
 ```
 
-### From Maven Local
-
-Publish the library locally:
-
-```bash
-./gradlew :authkit:publishToMavenLocal
-```
-
-Then add `mavenLocal()` to `dependencyResolutionManagement.repositories` and depend on:
-
+In `app/build.gradle.kts`:
 ```kotlin
 dependencies {
-    implementation("com.authkit:authkit:0.1.0")
+    implementation("com.github.mitprajapati-bluepixel:authkit:0.3.0")
 }
+```
+
+### Local Gradle Module / Maven Local
+
+```kotlin
+// Local module
+implementation(project(":authkit"))
+
+// Or Maven Local after running: ./gradlew :authkit:publishToMavenLocal
+implementation("com.authkit:authkit:0.3.0")
 ```
 
 ---
 
-## Usage Examples
+## Quick Start (Full SDK Mode)
 
-### Basic Integration
+### 1. Initialize in your `Application` class
+
+```kotlin
+class MyApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AuthKit.initialize(
+            context = this,
+            config = AuthKitConfig(
+                baseUrl = "https://api.example.com",
+                defaultHeaders = mapOf("X-App-Key" to "your-key")
+            )
+        )
+    }
+}
+```
+
+### 2. Gate your app in `MainActivity`
+
+```kotlin
+AuthKit.AuthGate(
+    flowConfig = AuthFlowConfig(
+        branding = LoginBranding(title = "Acme App"),
+        identifierChannel = IdentifierChannel.EmailOrPhone,
+        signUpVerification = SignUpVerification.Otp,
+        forgotPasswordMode = ForgotPasswordMode.OtpThenReset
+    )
+) { session ->
+    // Automatically shown once signed in (and remembered across app restarts)
+    HomeScreen(
+        user = session.user,
+        onLogout = { lifecycleScope.launch { AuthKit.logout() } }
+    )
+}
+```
+
+### 3. Get a valid token for your own API calls
+
+```kotlin
+// Automatically refreshes the access token in the background if expired
+val token = AuthKit.getValidAccessToken()
+```
+
+---
+
+## Standalone Screen Examples
+
+### Basic Login Screen
 
 ```kotlin
 AuthKit.LoginScreen(
@@ -110,28 +149,7 @@ AuthKit.LoginScreen(
         ),
         loginButton = LoginButtonConfig(text = "Continue")
     ),
-    onLogin = { credentials -> /* ... */ }
-)
-```
-
-### Username Login (Without Email Validation)
-
-```kotlin
-AuthKit.LoginScreen(
-    config = LoginConfig(
-        identifierField = TextFieldConfig(
-            label = "Username",
-            placeholder = "e.g. pixel_knight",
-            keyboardType = KeyboardType.Text
-        )
-    ),
-    validation = LoginValidationConfig(
-        identifierRules = listOf(
-            ValidationRule.Required("Username is required"),
-            ValidationRule.MinLength(3, "At least 3 characters")
-        )
-    ),
-    onLogin = { credentials -> /* ... */ }
+    onLogin = { /* ... */ }
 )
 ```
 
@@ -153,34 +171,7 @@ AuthKit.LoginScreen(
         ),
         validationMode = ValidationMode.OnChange
     ),
-    onLogin = { credentials -> /* ... */ }
-)
-```
-
-### Loading & External Error Handling
-
-```kotlin
-val requestState by viewModel.requestState.collectAsStateWithLifecycle()
-
-AuthKit.LoginScreen(
-    requestState = requestState,
-    onLogin = viewModel::login,
-    onIdentifierChange = { viewModel.clearIdentifierError() },
-    onPasswordChange = { viewModel.clearPasswordError() }
-)
-```
-
-### Custom Composable Slots
-
-```kotlin
-AuthKit.LoginScreen(
-    onLogin = { /* ... */ },
-    beforeButtonContent = {
-        Text("Protected by hardware-backed encryption")
-    },
-    footerContent = {
-        Text("By continuing, you agree to our Terms and Privacy Policy.")
-    }
+    onLogin = { /* ... */ }
 )
 ```
 
@@ -188,53 +179,23 @@ AuthKit.LoginScreen(
 
 ## Demo Application
 
-The `:app` module provides **AuthKit Playground** with 8 interactive examples:
-
-1. Default Login
-2. Custom Branding
-3. Dark Theme
-4. Username Login
-5. Custom Validation
-6. Authentication Flow Simulation (`demo@authkit.dev` / `Demo@123`)
-7. Custom Content Slots
-8. Live Customization Playground
+The `:app` module provides **AuthKit Playground** with 12 interactive examples covering `LoginScreen`, custom branding, dark theme, username login, custom validation, ViewModel simulation, composable slots, live customization playground, `AuthFlow` (OTP & Reset Link), standalone screens, and full `AuthGate` SDK mode.
 
 ---
 
-## Build, Test, and Publish Commands
+## Build & Test Commands
 
 ```bash
-# Build Demo APK
 ./gradlew :app:assembleDebug
-
-# Build SDK Release AAR
 ./gradlew :authkit:assembleRelease
-
-# Run Unit Tests
 ./gradlew :authkit:testDebugUnitTest :app:testDebugUnitTest
-
-# Compile Instrumentation Tests
 ./gradlew :authkit:compileDebugAndroidTestKotlin
-
-# Run Lint
 ./gradlew :authkit:lintDebug :app:lintDebug
-
-# Publish to Maven Local
 ./gradlew :authkit:publishToMavenLocal
 ```
 
 ---
 
-## Current Limitations & Roadmap
+## Changelog
 
-- **Current limitations (v0.1.0):** Login UI and client-side validation only; no networking, token storage, or registration/forgot-password screens.
-- **Future roadmap:** Registration, Forgot/Reset Password, OTP verification, Phone & Social Auth, configurable API engine, secure token/session storage, and Biometric authentication.
-
----
-
-## Further Documentation
-
-- [Architecture Guide](docs/ARCHITECTURE.md)
-- [Integration Guide](docs/INTEGRATION.md)
-- [Customization Reference](docs/CUSTOMIZATION.md)
-- [Changelog](CHANGELOG.md)
+See [CHANGELOG.md](CHANGELOG.md) for version history (`0.1.0` → `0.3.0`).

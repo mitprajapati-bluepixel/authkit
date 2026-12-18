@@ -18,3 +18,4 @@
 .navigation/
 output.json
 *.log
+/docs/
