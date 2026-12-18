@@ -105,10 +105,16 @@ data class AuthRequestMapping(
 /**
  * Global SDK configuration passed to `AuthKit.initialize(context, config)`.
  *
- * Provide either a [provider] (for custom backends or simulated testing) or a [baseUrl]
- * (to use AuthKit's built-in REST provider with [endpoints], [requestMapping], and [responseMapping]).
+ * Supports three backend modes:
+ * 1. **AuthKit Cloud Mode:** Provide [apiKey] (e.g. `ak_free_...` or `ak_pro_...` from the
+ *    AuthKit Web Portal). Uses [DEFAULT_CLOUD_BASE_URL] unless [baseUrl] is overridden (for example,
+ *    `http://10.0.2.2:8080` for local backend testing).
+ * 2. **Bring-Your-Own REST Server:** Provide [baseUrl] with optional [endpoints],
+ *    [requestMapping], and [responseMapping].
+ * 3. **Custom Provider Mode:** Provide your own [provider] implementation.
  */
 data class AuthKitConfig(
+    val apiKey: String? = null,
     val baseUrl: String? = null,
     val endpoints: AuthEndpoints = AuthEndpoints(),
     val requestMapping: AuthRequestMapping = AuthRequestMapping(),
@@ -118,4 +124,22 @@ data class AuthKitConfig(
     val readTimeoutMs: Int = 15_000,
     val enableEncryptedStorage: Boolean = true,
     val provider: AuthProvider? = null
-)
+) {
+    /**
+     * Resolves the effective base URL: explicit [baseUrl] if provided, otherwise
+     * [DEFAULT_CLOUD_BASE_URL] when [apiKey] is set.
+     */
+    fun resolvedBaseUrl(): String? {
+        return baseUrl?.trimEnd('/')?.takeIf { it.isNotBlank() }
+            ?: if (!apiKey.isNullOrBlank()) DEFAULT_CLOUD_BASE_URL else null
+    }
+
+    override fun toString(): String {
+        return "AuthKitConfig(hasApiKey=${!apiKey.isNullOrBlank()}, baseUrl=$baseUrl, enableEncryptedStorage=$enableEncryptedStorage)"
+    }
+
+    companion object {
+        const val DEFAULT_CLOUD_BASE_URL = "https://api.authkit.dev"
+        const val HEADER_API_KEY = "X-AuthKit-Key"
+    }
+}

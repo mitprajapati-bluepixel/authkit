@@ -89,4 +89,20 @@ class AuthJsonMapperTest {
             AuthJsonMapper.parseErrorMessage(emptyJson, AuthResponseMapping(), 500)
         )
     }
+
+    @Test
+    fun `AuthKitConfig resolves cloud baseUrl when apiKey is set and redacts toString`() {
+        val cloudConfig = com.authkit.sdk.api.model.AuthKitConfig(apiKey = "ak_pro_secret_123")
+        assertEquals(
+            com.authkit.sdk.api.model.AuthKitConfig.DEFAULT_CLOUD_BASE_URL,
+            cloudConfig.resolvedBaseUrl()
+        )
+        assertEquals(false, cloudConfig.toString().contains("ak_pro_secret_123"))
+
+        val localCloudConfig = com.authkit.sdk.api.model.AuthKitConfig(
+            apiKey = "ak_free_123",
+            baseUrl = "http://10.0.2.2:8080/"
+        )
+        assertEquals("http://10.0.2.2:8080", localCloudConfig.resolvedBaseUrl())
+    }
 }

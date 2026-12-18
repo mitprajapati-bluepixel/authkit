@@ -24,7 +24,7 @@ internal class RestAuthProvider(
     private val config: AuthKitConfig
 ) : AuthProvider {
 
-    private val baseUrl: String = config.baseUrl?.trimEnd('/') ?: ""
+    private val baseUrl: String = config.resolvedBaseUrl() ?: ""
     private val req = config.requestMapping
     private val resMap = config.responseMapping
 
@@ -163,6 +163,9 @@ internal class RestAuthProvider(
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
+                if (!config.apiKey.isNullOrBlank()) {
+                    setRequestProperty(AuthKitConfig.HEADER_API_KEY, config.apiKey)
+                }
                 config.defaultHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
                 extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
             }
