@@ -153,5 +153,6 @@ data class AuthFlowConfig(
     val signUpConfig: SignUpConfig? = null,
     val forgotPasswordConfig: ForgotPasswordConfig? = null,
     val resetPasswordConfig: ResetPasswordConfig? = null,
-    val linkSentConfig: LinkSentConfig? = null
+    val linkSentConfig: LinkSentConfig? = null,
+    val preferLocalConfig: Boolean = false
 )

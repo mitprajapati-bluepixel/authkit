@@ -30,7 +30,8 @@ enum class ForgotPasswordMode {
  */
 enum class OtpPurpose {
     SignUp,
-    ForgotPassword
+    ForgotPassword,
+    TwoFactor
 }
 
 /**
@@ -84,7 +85,9 @@ sealed interface AuthResult<out T> {
         val passwordError: String? = null,
         val confirmPasswordError: String? = null,
         val fullNameError: String? = null,
-        val otpError: String? = null
+        val otpError: String? = null,
+        val requiresVerification: Boolean = false,
+        val requiresTwoFactor: Boolean = false
     ) : AuthResult<Nothing>
 }
 

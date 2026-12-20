@@ -6,6 +6,8 @@ import com.authkit.sdk.api.model.AuthSession
 import com.authkit.sdk.api.model.AuthTokens
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.OtpPurpose
+import com.authkit.sdk.api.model.RemoteAuthConfig
+import com.authkit.sdk.api.model.RemoteConfigMapper
 import com.authkit.sdk.api.model.SelectedChannel
 import com.authkit.sdk.api.model.SignUpData
 import com.authkit.sdk.api.provider.AuthProvider
@@ -28,6 +30,9 @@ internal class RestAuthProvider(
     private val req = config.requestMapping
     private val resMap = config.responseMapping
 
+    @Volatile
+    private var pendingResetToken: String? = null
+
     override suspend fun login(credentials: LoginCredentials): AuthResult<AuthSession> {
         val body = JSONObject().apply {
             put(req.identifierKey, credentials.identifier)
@@ -42,7 +47,17 @@ internal class RestAuthProvider(
                     AuthResult.Error(message = "Missing access token in login response.")
                 }
             }
-            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+            is HttpOutcome.Failure -> {
+                val needsVerify = res.errorCode == "account_not_verified" ||
+                    (res.statusCode == 403 && res.message.contains("not verified", ignoreCase = true))
+                val needsTwoFactor = res.errorCode == "two_factor_required" ||
+                    (res.statusCode == 403 && res.message.contains("two-factor", ignoreCase = true))
+                AuthResult.Error(
+                    message = res.message,
+                    requiresVerification = needsVerify,
+                    requiresTwoFactor = needsTwoFactor
+                )
+            }
         }
     }
 
@@ -58,7 +73,17 @@ internal class RestAuthProvider(
             is HttpOutcome.Success -> {
                 AuthResult.Success(AuthJsonMapper.parseSession(res.json, resMap, data.identifier))
             }
-            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+            is HttpOutcome.Failure -> {
+                val needsVerify = res.errorCode == "account_not_verified" ||
+                    (res.statusCode == 403 && res.message.contains("not verified", ignoreCase = true))
+                val needsTwoFactor = res.errorCode == "two_factor_required" ||
+                    (res.statusCode == 403 && res.message.contains("two-factor", ignoreCase = true))
+                AuthResult.Error(
+                    message = res.message,
+                    requiresVerification = needsVerify,
+                    requiresTwoFactor = needsTwoFactor
+                )
+            }
         }
     }
 
@@ -71,23 +96,35 @@ internal class RestAuthProvider(
     }
 
     override suspend fun verifyOtp(identifier: String, otp: String, purpose: OtpPurpose): AuthResult<AuthSession?> {
+        val purposeStr = when (purpose) {
+            OtpPurpose.TwoFactor -> "2fa"
+            else -> purpose.name.lowercase()
+        }
         val body = JSONObject().apply {
             put(req.identifierKey, identifier)
             put(req.otpKey, otp)
-            put("purpose", purpose.name.lowercase())
+            put("purpose", purposeStr)
         }
         return when (val res = postJson(config.endpoints.verifyOtpPath, body)) {
             is HttpOutcome.Success -> {
+                if (purpose == OtpPurpose.ForgotPassword) {
+                    val token = res.json.optString("resetToken").ifBlank { null }
+                    if (token != null) pendingResetToken = token
+                }
                 AuthResult.Success(AuthJsonMapper.parseSession(res.json, resMap, identifier))
             }
-            is HttpOutcome.Failure -> AuthResult.Error(otpError = res.message)
+            is HttpOutcome.Failure -> AuthResult.Error(otpError = res.message, message = res.message)
         }
     }
 
     override suspend fun resendOtp(identifier: String, purpose: OtpPurpose): AuthResult<Unit> {
+        val purposeStr = when (purpose) {
+            OtpPurpose.TwoFactor -> "2fa"
+            else -> purpose.name.lowercase()
+        }
         val body = JSONObject().apply {
             put(req.identifierKey, identifier)
-            put("purpose", purpose.name.lowercase())
+            put("purpose", purposeStr)
         }
         return postForUnit(config.endpoints.resendOtpPath, body)
     }
@@ -96,8 +133,11 @@ internal class RestAuthProvider(
         val body = JSONObject().apply {
             put(req.identifierKey, identifier)
             put(req.newPasswordKey, newPassword)
+            pendingResetToken?.let { put("resetToken", it) }
         }
-        return postForUnit(config.endpoints.resetPasswordPath, body)
+        return postForUnit(config.endpoints.resetPasswordPath, body).also {
+            if (it is AuthResult.Success) pendingResetToken = null
+        }
     }
 
     override suspend fun resendLink(identifier: String, purpose: OtpPurpose): AuthResult<Unit> {
@@ -121,7 +161,17 @@ internal class RestAuthProvider(
                     AuthResult.Success(tokens)
                 }
             }
-            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+            is HttpOutcome.Failure -> {
+                val needsVerify = res.errorCode == "account_not_verified" ||
+                    (res.statusCode == 403 && res.message.contains("not verified", ignoreCase = true))
+                val needsTwoFactor = res.errorCode == "two_factor_required" ||
+                    (res.statusCode == 403 && res.message.contains("two-factor", ignoreCase = true))
+                AuthResult.Error(
+                    message = res.message,
+                    requiresVerification = needsVerify,
+                    requiresTwoFactor = needsTwoFactor
+                )
+            }
         }
     }
 
@@ -132,16 +182,55 @@ internal class RestAuthProvider(
         postJson(config.endpoints.logoutPath, body, extraHeaders = headers)
     }
 
+    suspend fun fetchRemoteConfigRaw(): JSONObject? = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank() || config.apiKey.isNullOrBlank()) return@withContext null
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL("$baseUrl/auth/config")
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = config.connectTimeoutMs
+                readTimeout = config.readTimeoutMs
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty(AuthKitConfig.HEADER_API_KEY, config.apiKey)
+            }
+            if (connection.responseCode in 200..299) {
+                val raw = connection.inputStream.bufferedReader().use { it.readText() }
+                if (raw.isNotBlank()) JSONObject(raw) else null
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private suspend fun postForUnit(path: String, body: JSONObject): AuthResult<Unit> {
         return when (val res = postJson(path, body)) {
             is HttpOutcome.Success -> AuthResult.Success(Unit)
-            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+            is HttpOutcome.Failure -> {
+                val needsVerify = res.errorCode == "account_not_verified" ||
+                    (res.statusCode == 403 && res.message.contains("not verified", ignoreCase = true))
+                val needsTwoFactor = res.errorCode == "two_factor_required" ||
+                    (res.statusCode == 403 && res.message.contains("two-factor", ignoreCase = true))
+                AuthResult.Error(
+                    message = res.message,
+                    requiresVerification = needsVerify,
+                    requiresTwoFactor = needsTwoFactor
+                )
+            }
         }
     }
 
     private sealed interface HttpOutcome {
         data class Success(val json: JSONObject) : HttpOutcome
-        data class Failure(val message: String) : HttpOutcome
+        data class Failure(
+            val message: String,
+            val statusCode: Int = 0,
+            val errorCode: String? = null
+        ) : HttpOutcome
     }
 
     private suspend fun postJson(
@@ -183,7 +272,12 @@ internal class RestAuthProvider(
             if (code in 200..299) {
                 HttpOutcome.Success(json)
             } else {
-                HttpOutcome.Failure(AuthJsonMapper.parseErrorMessage(json, resMap, code))
+                val errCode = json.optString("code").ifBlank { null }
+                HttpOutcome.Failure(
+                    message = AuthJsonMapper.parseErrorMessage(json, resMap, code),
+                    statusCode = code,
+                    errorCode = errCode
+                )
             }
         } catch (e: Exception) {
             HttpOutcome.Failure(e.message ?: "Network request failed")

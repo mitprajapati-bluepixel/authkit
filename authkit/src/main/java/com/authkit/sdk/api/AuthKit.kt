@@ -13,6 +13,8 @@ import com.authkit.sdk.api.model.AuthSession
 import com.authkit.sdk.api.model.AuthSuccessResult
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.LoginRequestState
+import com.authkit.sdk.api.model.RemoteAuthConfig
+import com.authkit.sdk.api.model.RemoteConfigMapper
 import com.authkit.sdk.api.model.SelectedChannel
 import com.authkit.sdk.api.model.SignUpData
 import com.authkit.sdk.api.model.SocialProvider
@@ -37,7 +39,14 @@ import com.authkit.sdk.presentation.login.LoginScreenContent
 import com.authkit.sdk.presentation.otp.OtpVerificationScreenContent
 import com.authkit.sdk.presentation.reset.ResetPasswordScreenContent
 import com.authkit.sdk.presentation.signup.SignUpScreenContent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /**
  * Public entry point for the AuthKit SDK.
@@ -51,8 +60,11 @@ import kotlinx.coroutines.flow.StateFlow
 object AuthKit {
 
     private val sessionManager = SessionManager()
+    private val _remoteConfig = MutableStateFlow<RemoteAuthConfig?>(null)
     private var activeProvider: AuthProvider? = null
+    private var appContextRef: Context? = null
     private var initialized = false
+    private val sdkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val defaultStrongPasswordRules: List<ValidationRule> = listOf(
         ValidationRule.Required("Password is required"),
@@ -69,6 +81,7 @@ object AuthKit {
         config: AuthKitConfig = AuthKitConfig()
     ) {
         val appContext = context.applicationContext
+        appContextRef = appContext
         val provider = config.provider ?: RestAuthProvider(config)
         val storage = if (config.enableEncryptedStorage) {
             KeystoreSessionStorage(appContext)
@@ -78,6 +91,37 @@ object AuthKit {
         activeProvider = provider
         sessionManager.configure(storage = storage, provider = provider)
         initialized = true
+
+        // Load cached remote config immediately, then refresh in background
+        val cachedRaw = appContext
+            .getSharedPreferences("authkit_remote_cfg", Context.MODE_PRIVATE)
+            .getString("config_json", null)
+        if (!cachedRaw.isNullOrBlank()) {
+            runCatching { RemoteConfigMapper.parse(JSONObject(cachedRaw)) }
+                .onSuccess { _remoteConfig.value = it }
+        }
+        sdkScope.launch {
+            refreshRemoteConfig()
+        }
+    }
+
+    /** Live [StateFlow] of the remote policy & active UI preset fetched from AuthKit Cloud. */
+    val remoteConfig: StateFlow<RemoteAuthConfig?>
+        get() = _remoteConfig.asStateFlow()
+
+    /**
+     * Fetches the latest remote policy and active UI preset from `GET /auth/config`.
+     */
+    suspend fun refreshRemoteConfig(): RemoteAuthConfig? {
+        val rest = activeProvider as? RestAuthProvider ?: return null
+        val json = rest.fetchRemoteConfigRaw() ?: return null
+        val parsed = runCatching { RemoteConfigMapper.parse(json) }.getOrNull() ?: return null
+        _remoteConfig.value = parsed
+        appContextRef?.getSharedPreferences("authkit_remote_cfg", Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putString("config_json", json.toString())
+            ?.apply()
+        return parsed
     }
 
     /** Whether [initialize] has been called. */
