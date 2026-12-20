@@ -2,9 +2,11 @@
 
 **AuthKit** is a customizable Jetpack Compose Authentication SDK for Android.
 
-- **Current Version:** `0.3.0`
+- **Current Version:** `0.4.0`
 - **Minimum Android SDK:** API 24 (Android 7.0)
 - **Language & UI:** Kotlin + Jetpack Compose + Material 3
+
+> **Full Guide:** See [DOCUMENTATION.md](./DOCUMENTATION.md) for the complete architecture, all 4 integration modes, custom backend RS256 + JWKS verification examples (Python/FastAPI & Node.js), UI Studio Groups, and 2FA setup.
 
 > **Licensing Note:** Public open-source licensing must be finalized before public distribution.
 
