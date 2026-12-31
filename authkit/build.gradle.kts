@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     id("maven-publish")
 }
+
+val sdkEnvProps = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+        envFile.inputStream().use { load(it) }
+    }
+}
+val authkitCloudBaseUrl = sdkEnvProps.getProperty("AUTHKIT_CLOUD_BASE_URL")
+    ?.trim()
+    ?.trimEnd('/')
+    ?.takeIf { it.isNotEmpty() }
+    ?: "https://api.authkit.dev"
 
 android {
     namespace = "com.authkit.sdk"
@@ -12,6 +26,7 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
+        buildConfigField("String", "AUTHKIT_CLOUD_BASE_URL", "\"$authkitCloudBaseUrl\"")
     }
 
     buildTypes {
@@ -31,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     publishing {
