@@ -3,6 +3,7 @@ package com.authkit.sdk.config
 import com.authkit.sdk.api.model.CountryCode
 import com.authkit.sdk.api.model.DefaultCountryCodes
 import com.authkit.sdk.api.model.ForgotPasswordMode
+import com.authkit.sdk.api.model.AuthThemeMode
 import com.authkit.sdk.api.model.IdentifierChannel
 import com.authkit.sdk.api.model.SignUpVerification
 import com.authkit.sdk.api.model.SocialProvider
@@ -154,5 +155,6 @@ data class AuthFlowConfig(
     val forgotPasswordConfig: ForgotPasswordConfig? = null,
     val resetPasswordConfig: ResetPasswordConfig? = null,
     val linkSentConfig: LinkSentConfig? = null,
-    val preferLocalConfig: Boolean = false
+    val preferLocalConfig: Boolean = false,
+    val themeMode: AuthThemeMode? = null
 )

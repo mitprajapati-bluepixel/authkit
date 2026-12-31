@@ -28,7 +28,30 @@ data class AuthTokens(
 data class AuthUser(
     val id: String,
     val identifier: String,
-    val displayName: String? = null
+    val displayName: String? = null,
+    val role: String? = null,
+    val customClaims: Map<String, String> = emptyMap(),
+    val totpEnabled: Boolean = false
+)
+
+/**
+ * Active device session returned by `GET /auth/sessions`.
+ */
+data class ActiveSessionInfo(
+    val id: String,
+    val deviceName: String,
+    val ipAddress: String? = null,
+    val lastActiveAtEpochSec: Long,
+    val expiresAtEpochSec: Long
+)
+
+/**
+ * TOTP enrollment payload returned by `POST /auth/2fa/totp/setup`.
+ */
+data class TotpSetupInfo(
+    val secret: String,
+    val otpauthUri: String,
+    val backupCodes: List<String>
 )
 
 /**
@@ -113,6 +136,17 @@ data class AuthRequestMapping(
  *    [requestMapping], and [responseMapping].
  * 3. **Custom Provider Mode:** Provide your own [provider] implementation.
  */
+/**
+ * Theme mode preference passed by the host mobile application.
+ *
+ * When `null` (the default), AuthKit uses the default theme configured in the Web UI Studio.
+ */
+enum class AuthThemeMode {
+    LIGHT,
+    DARK,
+    SYSTEM
+}
+
 data class AuthKitConfig(
     val apiKey: String? = null,
     val baseUrl: String? = null,
@@ -123,6 +157,8 @@ data class AuthKitConfig(
     val connectTimeoutMs: Int = 15_000,
     val readTimeoutMs: Int = 15_000,
     val enableEncryptedStorage: Boolean = true,
+    val themeMode: AuthThemeMode? = null,
+    val requireBiometricLock: Boolean? = null,
     val provider: AuthProvider? = null
 ) {
     /**
@@ -139,7 +175,7 @@ data class AuthKitConfig(
     }
 
     companion object {
-        const val DEFAULT_CLOUD_BASE_URL = "https://api.authkit.dev"
+        const val DEFAULT_CLOUD_BASE_URL = com.authkit.sdk.BuildConfig.AUTHKIT_CLOUD_BASE_URL
         const val HEADER_API_KEY = "X-AuthKit-Key"
     }
 }

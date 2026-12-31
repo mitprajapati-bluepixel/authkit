@@ -53,10 +53,11 @@ data class SignUpData(
     val channel: SelectedChannel = SelectedChannel.Email,
     val countryCode: CountryCode? = null,
     val password: String,
-    val acceptedTerms: Boolean = true
+    val acceptedTerms: Boolean = true,
+    val customFields: Map<String, String> = emptyMap()
 ) {
     override fun toString(): String {
-        return "SignUpData(fullName=$fullName, identifier='$identifier', channel=$channel, countryCode=${countryCode?.dialCode}, password='***', acceptedTerms=$acceptedTerms)"
+        return "SignUpData(fullName=$fullName, identifier='$identifier', channel=$channel, countryCode=${countryCode?.dialCode}, password='***', acceptedTerms=$acceptedTerms, customFields=${customFields.keys})"
     }
 }
 
