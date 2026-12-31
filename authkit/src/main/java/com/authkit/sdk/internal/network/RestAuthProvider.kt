@@ -68,6 +68,9 @@ internal class RestAuthProvider(
             put("channel", data.channel.name.lowercase())
             put(req.passwordKey, data.password)
             put("acceptedTerms", data.acceptedTerms)
+            if (data.customFields.isNotEmpty()) {
+                put("customFields", JSONObject(data.customFields))
+            }
         }
         return when (val res = postJson(config.endpoints.signUpPath, body)) {
             is HttpOutcome.Success -> {
@@ -180,6 +183,110 @@ internal class RestAuthProvider(
         val body = JSONObject()
         val headers = if (accessToken != null) mapOf("Authorization" to "Bearer $accessToken") else emptyMap()
         postJson(config.endpoints.logoutPath, body, extraHeaders = headers)
+    }
+
+    suspend fun getActiveSessions(accessToken: String): List<com.authkit.sdk.api.model.ActiveSessionInfo> =
+        withContext(Dispatchers.IO) {
+            if (baseUrl.isBlank()) return@withContext emptyList()
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("$baseUrl/auth/sessions")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = config.connectTimeoutMs
+                    readTimeout = config.readTimeoutMs
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $accessToken")
+                    config.apiKey?.let { setRequestProperty(AuthKitConfig.HEADER_API_KEY, it) }
+                }
+                if (connection.responseCode in 200..299) {
+                    val raw = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(raw)
+                    val arr = json.optJSONArray("sessions") ?: return@withContext emptyList()
+                    val list = mutableListOf<com.authkit.sdk.api.model.ActiveSessionInfo>()
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optJSONObject(i) ?: continue
+                        list += com.authkit.sdk.api.model.ActiveSessionInfo(
+                            id = s.optString("id", ""),
+                            deviceName = s.optString("device_name", s.optString("deviceName", "Unknown device")),
+                            ipAddress = if (s.isNull("ip_address")) null else s.optString("ip_address").ifBlank { null },
+                            lastActiveAtEpochSec = s.optLong("last_active_at", s.optLong("lastActiveAtEpochSec", 0L)),
+                            expiresAtEpochSec = s.optLong("expires_at", s.optLong("expiresAtEpochSec", 0L))
+                        )
+                    }
+                    list
+                } else {
+                    emptyList()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            } finally {
+                connection?.disconnect()
+            }
+        }
+
+    suspend fun revokeSession(accessToken: String, sessionId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (baseUrl.isBlank()) return@withContext false
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("$baseUrl/auth/sessions/$sessionId")
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = config.connectTimeoutMs
+                    readTimeout = config.readTimeoutMs
+                    setRequestProperty("Authorization", "Bearer $accessToken")
+                    config.apiKey?.let { setRequestProperty(AuthKitConfig.HEADER_API_KEY, it) }
+                }
+                connection.responseCode in 200..299
+            } catch (_: Exception) {
+                false
+            } finally {
+                connection?.disconnect()
+            }
+        }
+
+    suspend fun signOutAllDevices(accessToken: String): Boolean {
+        val headers = mapOf("Authorization" to "Bearer $accessToken")
+        return postJson("/auth/logout-all", JSONObject(), extraHeaders = headers) is HttpOutcome.Success
+    }
+
+    suspend fun setupTotp(accessToken: String): AuthResult<com.authkit.sdk.api.model.TotpSetupInfo> {
+        val headers = mapOf("Authorization" to "Bearer $accessToken")
+        return when (val res = postJson("/auth/2fa/totp/setup", JSONObject(), extraHeaders = headers)) {
+            is HttpOutcome.Success -> {
+                val arr = res.json.optJSONArray("backupCodes")
+                val codes = mutableListOf<String>()
+                if (arr != null) {
+                    for (i in 0 until arr.length()) codes += arr.optString(i, "")
+                }
+                AuthResult.Success(
+                    com.authkit.sdk.api.model.TotpSetupInfo(
+                        secret = res.json.optString("secret", ""),
+                        otpauthUri = res.json.optString("otpauthUri", ""),
+                        backupCodes = codes
+                    )
+                )
+            }
+            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+        }
+    }
+
+    suspend fun verifyTotpSetup(accessToken: String, code: String): AuthResult<Boolean> {
+        val headers = mapOf("Authorization" to "Bearer $accessToken")
+        val body = JSONObject().put("code", code)
+        return when (val res = postJson("/auth/2fa/totp/verify", body, extraHeaders = headers)) {
+            is HttpOutcome.Success -> AuthResult.Success(res.json.optBoolean("totpEnabled", true))
+            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+        }
+    }
+
+    suspend fun disableTotp(accessToken: String): AuthResult<Boolean> {
+        val headers = mapOf("Authorization" to "Bearer $accessToken")
+        return when (val res = postJson("/auth/2fa/totp/disable", JSONObject(), extraHeaders = headers)) {
+            is HttpOutcome.Success -> AuthResult.Success(res.json.optBoolean("totpEnabled", false))
+            is HttpOutcome.Failure -> AuthResult.Error(message = res.message)
+        }
     }
 
     suspend fun fetchRemoteConfigRaw(): JSONObject? = withContext(Dispatchers.IO) {

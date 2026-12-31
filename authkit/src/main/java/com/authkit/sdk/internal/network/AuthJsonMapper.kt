@@ -60,11 +60,16 @@ internal object AuthJsonMapper {
         val identifier = optString(json, mapping.userIdentifierPaths) ?: fallbackIdentifier
         val userId = optString(json, mapping.userIdPaths) ?: identifier
         val displayName = optString(json, mapping.userDisplayNamePaths)
+        val role = optString(json, listOf("user.role", "data.user.role", "role"))
+        val userObj = json.optJSONObject("user") ?: json.optJSONObject("data")?.optJSONObject("user")
+        val totpEnabled = userObj?.optBoolean("totpEnabled", false) ?: false
         return AuthSession(
             user = AuthUser(
                 id = userId,
                 identifier = identifier,
-                displayName = displayName
+                displayName = displayName,
+                role = role,
+                totpEnabled = totpEnabled
             ),
             tokens = tokens
         )
@@ -75,8 +80,16 @@ internal object AuthJsonMapper {
         mapping: AuthResponseMapping,
         statusCode: Int
     ): String {
-        return optString(json, mapping.errorMessagePaths)
-            ?: "Request failed with status $statusCode"
+        val direct = optString(json, mapping.errorMessagePaths)
+        if (!direct.isNullOrBlank()) return direct
+
+        val detailArr = json.optJSONArray("detail")
+        if (detailArr != null && detailArr.length() > 0) {
+            val first = detailArr.optJSONObject(0)
+            val msg = first?.optString("msg")?.takeIf { it.isNotBlank() }
+            if (msg != null) return msg
+        }
+        return "Request failed with status $statusCode"
     }
 
     private fun resolvePath(root: JSONObject, dotPath: String): Any? {

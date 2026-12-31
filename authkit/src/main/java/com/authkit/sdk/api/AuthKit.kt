@@ -1,16 +1,45 @@
 package com.authkit.sdk.api
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.authkit.sdk.api.model.ActiveSessionInfo
+import com.authkit.sdk.api.model.TotpSetupInfo
+import com.authkit.sdk.internal.utils.BiometricHelper
 import com.authkit.sdk.api.model.AuthFlowCallbacks
 import com.authkit.sdk.api.model.AuthKitConfig
 import com.authkit.sdk.api.model.AuthRequestState
 import com.authkit.sdk.api.model.AuthResult
 import com.authkit.sdk.api.model.AuthSession
 import com.authkit.sdk.api.model.AuthSuccessResult
+import com.authkit.sdk.api.model.AuthThemeMode
 import com.authkit.sdk.api.model.LoginCredentials
 import com.authkit.sdk.api.model.LoginRequestState
 import com.authkit.sdk.api.model.RemoteAuthConfig
@@ -61,6 +90,11 @@ object AuthKit {
 
     private val sessionManager = SessionManager()
     private val _remoteConfig = MutableStateFlow<RemoteAuthConfig?>(null)
+    private val _themeMode = MutableStateFlow<AuthThemeMode?>(null)
+    private val _biometricLockEnabled = MutableStateFlow<Boolean?>(null)
+    private val _biometricUnlocked = MutableStateFlow(false)
+    internal var baseUrl: String = ""
+        private set
     private var activeProvider: AuthProvider? = null
     private var appContextRef: Context? = null
     private var initialized = false
@@ -82,6 +116,7 @@ object AuthKit {
     ) {
         val appContext = context.applicationContext
         appContextRef = appContext
+        baseUrl = config.baseUrl?.trimEnd('/') ?: ""
         val provider = config.provider ?: RestAuthProvider(config)
         val storage = if (config.enableEncryptedStorage) {
             KeystoreSessionStorage(appContext)
@@ -108,6 +143,149 @@ object AuthKit {
     /** Live [StateFlow] of the remote policy & active UI preset fetched from AuthKit Cloud. */
     val remoteConfig: StateFlow<RemoteAuthConfig?>
         get() = _remoteConfig.asStateFlow()
+
+    /** Runtime override for Light / Dark theme mode. */
+    val themeMode: StateFlow<AuthThemeMode?>
+        get() = _themeMode.asStateFlow()
+
+    /**
+     * Updates the active theme mode at runtime (e.g. when the mobile app user switches Light/Dark mode).
+     * Pass `null` to fall back to the default theme configured in the AuthKit Web UI Studio.
+     */
+    fun setThemeMode(mode: AuthThemeMode?) {
+        _themeMode.value = mode
+    }
+
+    /** Runtime override for Biometric App Lock. */
+    val biometricLockEnabled: StateFlow<Boolean?>
+        get() = _biometricLockEnabled.asStateFlow()
+
+    fun setBiometricLockEnabled(enabled: Boolean?) {
+        _biometricLockEnabled.value = enabled
+        if (enabled == false) {
+            _biometricUnlocked.value = true
+        }
+    }
+
+    /**
+     * Wraps authenticated app content with a Biometric / Device Credential gate when enabled.
+     */
+    @Composable
+    fun BiometricGate(
+        title: String = "Unlock",
+        subtitle: String = "Verify your identity to continue",
+        content: @Composable () -> Unit
+    ) {
+        val context = LocalContext.current
+        val remoteCfg by remoteConfig.collectAsState()
+        val bioOverride by biometricLockEnabled.collectAsState()
+        val unlocked by _biometricUnlocked.collectAsState()
+        val required = bioOverride ?: (remoteCfg?.uiPreset?.flow?.requireBiometricLock == true)
+        var errorMsg by remember { mutableStateOf<String?>(null) }
+
+        if (!required || unlocked || !BiometricHelper.canUseBiometrics(context)) {
+            content()
+            return
+        }
+
+        val triggerPrompt = {
+            errorMsg = null
+            BiometricHelper.authenticate(
+                context = context,
+                title = title,
+                subtitle = subtitle,
+                onSuccess = { _biometricUnlocked.value = true },
+                onError = { msg -> errorMsg = msg }
+            )
+        }
+
+        LaunchedEffect(Unit) {
+            triggerPrompt()
+        }
+
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Fingerprint,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = errorMsg ?: subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (errorMsg != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = triggerPrompt,
+                    modifier = Modifier.fillMaxWidth(0.7f)
+                ) {
+                    Text("Unlock")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = { sdkScope.launch { logout() } }) {
+                    Text("Sign Out")
+                }
+            }
+        }
+    }
+
+    suspend fun getActiveSessions(): List<ActiveSessionInfo> {
+        val rest = activeProvider as? RestAuthProvider ?: return emptyList()
+        val token = getValidAccessToken() ?: return emptyList()
+        return rest.getActiveSessions(token)
+    }
+
+    suspend fun revokeSession(sessionId: String): Boolean {
+        val rest = activeProvider as? RestAuthProvider ?: return false
+        val token = getValidAccessToken() ?: return false
+        return rest.revokeSession(token, sessionId)
+    }
+
+    suspend fun signOutAllDevices(): Boolean {
+        val rest = activeProvider as? RestAuthProvider ?: return false
+        val token = getValidAccessToken() ?: return false
+        val ok = rest.signOutAllDevices(token)
+        if (ok) logout()
+        return ok
+    }
+
+    suspend fun setupTotp(): AuthResult<TotpSetupInfo> {
+        val rest = activeProvider as? RestAuthProvider
+            ?: return AuthResult.Error("AuthKit is not configured with RestAuthProvider")
+        val token = getValidAccessToken() ?: return AuthResult.Error("Not authenticated")
+        return rest.setupTotp(token)
+    }
+
+    suspend fun verifyTotpSetup(code: String): AuthResult<Boolean> {
+        val rest = activeProvider as? RestAuthProvider
+            ?: return AuthResult.Error("AuthKit is not configured with RestAuthProvider")
+        val token = getValidAccessToken() ?: return AuthResult.Error("Not authenticated")
+        return rest.verifyTotpSetup(token, code)
+    }
+
+    suspend fun disableTotp(): AuthResult<Boolean> {
+        val rest = activeProvider as? RestAuthProvider
+            ?: return AuthResult.Error("AuthKit is not configured with RestAuthProvider")
+        val token = getValidAccessToken() ?: return AuthResult.Error("Not authenticated")
+        return rest.disableTotp(token)
+    }
 
     /**
      * Fetches the latest remote policy and active UI preset from `GET /auth/config`.
@@ -220,6 +398,7 @@ object AuthKit {
             onLogin = { credentials ->
                 when (val res = provider.login(credentials)) {
                     is AuthResult.Success -> {
+                        _biometricUnlocked.value = true
                         sessionManager.updateSession(res.data)
                         AuthResult.Success(Unit)
                     }
@@ -229,7 +408,10 @@ object AuthKit {
             onSignUp = { data ->
                 when (val res = provider.signUp(data)) {
                     is AuthResult.Success -> {
-                        res.data?.let { sessionManager.updateSession(it) }
+                        res.data?.let {
+                            _biometricUnlocked.value = true
+                            sessionManager.updateSession(it)
+                        }
                         AuthResult.Success(Unit)
                     }
                     is AuthResult.Error -> res
@@ -241,7 +423,10 @@ object AuthKit {
             onVerifyOtp = { identifier, otp, purpose ->
                 when (val res = provider.verifyOtp(identifier, otp, purpose)) {
                     is AuthResult.Success -> {
-                        res.data?.let { sessionManager.updateSession(it) }
+                        res.data?.let {
+                            _biometricUnlocked.value = true
+                            sessionManager.updateSession(it)
+                        }
                         AuthResult.Success(Unit)
                     }
                     is AuthResult.Error -> res
