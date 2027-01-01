@@ -2,6 +2,12 @@
 
 All notable changes to the AuthKit SDK will be documented in this file.
 
+## [1.0.0] - 2027-01-01
+
+### Changed
+- Default `AUTHKIT_CLOUD_BASE_URL` updated to production AuthKit Cloud backend (`https://authkit-backend.vercel.app`).
+- Bumped SDK and sample app version to `1.0.0`.
+
 ## [0.4.0] - Unreleased (WIP)
 
 ### Added
