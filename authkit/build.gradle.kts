@@ -16,7 +16,7 @@ val authkitCloudBaseUrl = sdkEnvProps.getProperty("AUTHKIT_CLOUD_BASE_URL")
     ?.trim()
     ?.trimEnd('/')
     ?.takeIf { it.isNotEmpty() }
-    ?: "https://api.authkit.dev"
+    ?: "https://authkit-backend.vercel.app"
 
 android {
     namespace = "com.authkit.sdk"
@@ -84,7 +84,7 @@ publishing {
         register<MavenPublication>("release") {
             groupId = providers.gradleProperty("group").orNull?.takeIf { it.isNotBlank() } ?: "com.authkit"
             artifactId = "authkit"
-            version = providers.gradleProperty("version").orNull?.takeIf { it.isNotBlank() } ?: "0.4.0"
+            version = providers.gradleProperty("version").orNull?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
             afterEvaluate {
                 from(components["release"])

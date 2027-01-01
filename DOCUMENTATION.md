@@ -1,6 +1,6 @@
 # AuthKit SDK — Complete Integration & Architecture Guide
 
-**Version:** `0.4.0` · **Min Android SDK:** API 24 · **UI:** Jetpack Compose (Material 3) · **Session Security:** Android Keystore (AES-256-GCM) · **Cloud Tokens:** RS256 + JWKS
+**Version:** `1.0.0` · **Min Android SDK:** API 24 · **UI:** Jetpack Compose (Material 3) · **Session Security:** Android Keystore (AES-256-GCM) · **Cloud Tokens:** RS256 + JWKS
 
 AuthKit is a drop-in authentication SDK for Android paired with an optional AuthKit Cloud control plane. Whether you want **AuthKit Cloud** to manage users, OTPs, 2FA, UI screens, and RS256 tokens for you, or you already have your **own custom backend**, AuthKit adapts without forcing you to rewrite your architecture.
 
@@ -76,7 +76,7 @@ In `app/build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("com.authkit:authkit:0.4.0")
+    implementation("com.authkit:authkit:1.0.0")
 }
 ```
 
